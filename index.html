@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>わくわく電気回路シミュレーター⚡️</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #f9f7f2; --paper: #fff; --accent: #ff9a9e; --accent-dark: #ff6b6b;
+      --main: #4facfe; --text: #554e4e; --border: #ddd;
+      --board-bg: #466352; --board-text: #fff; --yellow: #f6d365;
+    }
+    body {
+      margin: 0; font-family: 'Zen Maru Gothic', sans-serif;
+      background: radial-gradient(#ddd 1px, transparent 1px) 0 0 / 20px 20px var(--bg);
+      color: var(--text); overflow-x: hidden; padding-bottom: 150px;
+    }
+    header {
+      text-align: center; padding: 15px; background: #fff;
+      border-bottom: 3px solid var(--accent); position: sticky; top: 0; z-index: 100;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    }
+    h1 { margin: 0; color: var(--accent-dark); font-family: 'Kiwi Maru', serif; font-size: 18px; }
+    
+    .settings-btn {
+      background: var(--main); color: white; border: none; padding: 8px 16px;
+      border-radius: 20px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0 #3a8ccb;
+    }
+    .settings-btn:active { transform: translateY(4px); box-shadow: none; }
+    
+    .container { max-width: 800px; margin: 0 auto; padding: 20px; position: relative; }
+    
+    /* 回路図エリア */
+    .circuit-area {
+      background: #fff; border-radius: 20px; border: 3px solid var(--main);
+      overflow: hidden; position: relative; min-height: 500px;
+      display: flex; justify-content: center; align-items: center;
+      box-shadow: inset 0 0 20px rgba(0,0,0,0.02); margin-bottom: 20px;
+    }
+    svg { width: 100%; height: 100%; display: block; cursor: default; }
+    
+    .wire-path { fill: none; stroke: #555; stroke-width: 4; stroke-linecap: square; stroke-linejoin: round; }
+    .wire-flow {
+      fill: none; stroke: var(--yellow); stroke-width: 3; stroke-linecap: square;
+      stroke-dasharray: 8 12; animation: flow 1s linear infinite; opacity: 0.8; pointer-events: none;
+    }
+    @keyframes flow { to { stroke-dashoffset: -20; } }
+    
+    .resistor-group { cursor: pointer; transition: 0.2s; }
+    .resistor-group:hover { opacity: 0.9; transform: scale(1.05); transform-origin: center; }
+    .resistor-box { stroke-width: 2; rx: 4; ry: 4; filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.05)); }
+    .resistor-mark { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    
+    .res-short .resistor-box { stroke: #e74c3c; stroke-dasharray: 4; fill: #fff5f5 !important; animation: blinkRed 0.5s infinite alternate; }
+    @keyframes blinkRed { from { stroke-opacity: 1; } to { stroke-opacity: 0.5; } }
+    .res-open .resistor-box { opacity: 0.5; stroke-dasharray: 2; }
+    
+    .bulb-glow { mix-blend-mode: multiply; pointer-events: none; transition: r 0.3s, opacity 0.3s; }
+
+    /* 情報エリア */
+    .info-area { background: #fff; border-radius: 15px; padding: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+    .blackboard {
+      background: var(--board-bg); color: var(--board-text); padding: 20px;
+      border-radius: 12px; font-family: 'Kiwi Maru', serif; border: 6px solid #a67c52;
+    }
+    .bb-row { display: flex; justify-content: space-between; border-bottom: 1px dashed rgba(255,255,255,0.3); padding: 8px 0; }
+    .bb-row:last-child { border: none; }
+    .bb-val { font-size: 18px; color: var(--yellow); font-family: 'Zen Maru Gothic', monospace; }
+    
+    /* 計算式エリア */
+    .formula-area { margin-top: 15px; padding-top: 10px; border-top: 2px solid rgba(255,255,255,0.5); font-size: 14px; color: #eee; text-align: left; }
+    .formula-block { margin-bottom: 15px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; }
+    .formula-title { color: var(--yellow); font-weight: bold; margin-bottom: 8px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 4px; }
+    .step-desc { font-size: 12px; color: #ddd; margin-bottom: 4px; }
+    .math-row { font-family: 'Zen Maru Gothic', monospace; margin-bottom: 8px; padding-left: 10px; border-left: 3px solid rgba(255,255,255,0.3); }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 4px; font-size: 0.9em; }
+    .frac-num { border-bottom: 1px solid #fff; padding: 0 2px; }
+    .frac-den { padding: 0 2px; }
+
+    /* ポップアップ */
+    .res-popup {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(255,255,255,0.95); border: 3px solid var(--main);
+      border-radius: 15px; padding: 20px; width: 280px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      z-index: 2000; display: none; font-size: 14px; backdrop-filter: blur(5px); text-align: center;
+    }
+    .res-popup.active { display: block; animation: popInCenter 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    @keyframes popInCenter { from { opacity: 0; transform: translate(-50%, -40%) scale(0.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+    .popup-close { position: absolute; top: 10px; right: 10px; background: #eee; border: none; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; color: #666; font-weight: bold; }
+    
+    .popup-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    
+    /* 直接入力用のスタイル */
+    .popup-input-val {
+      font-size: 20px; font-weight: bold; color: var(--text);
+      width: 80px; text-align: right; border: 1px solid #ddd; border-radius: 5px; padding: 2px 5px;
+      font-family: inherit;
+    }
+    .popup-unit { font-size: 16px; font-weight: bold; color: var(--text); margin-left: 5px; }
+
+    .popup-btns { display: flex; gap: 5px; margin-top: 15px; }
+    .popup-btn { flex: 1; padding: 8px; font-size: 12px; border: 1px solid #ddd; background: #fff; border-radius: 6px; cursor: pointer; }
+    .popup-btn.active { background: var(--main); color: #fff; border-color: var(--main); }
+    .popup-btn.short { color: #e74c3c; border-color: #e74c3c; }
+    .popup-btn.short.active { background: #e74c3c; color: #fff; }
+    .popup-btn.open { color: #999; border-color: #999; }
+    .popup-btn.open.active { background: #999; color: #fff; }
+
+    /* 設定モーダル */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5);
+      z-index: 900; display: none; justify-content: center; align-items: center; backdrop-filter: blur(4px);
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: var(--paper); width: 90%; max-width: 500px; max-height: 85vh; overflow-y: auto;
+      border-radius: 20px; padding: 25px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); border: 4px solid var(--accent);
+    }
+    .control-group { margin-bottom: 20px; }
+    label { display: block; font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #666; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-radio { display: none; }
+    .btn-label { background: #eee; padding: 8px 14px; border-radius: 50px; cursor: pointer; font-size: 13px; color: #555; border: 2px solid transparent; }
+    .btn-radio:checked + .btn-label { background: var(--accent); color: white; transform: scale(1.05); box-shadow: 0 4px 10px rgba(255, 107, 107, 0.3); }
+    .btn-radio:disabled + .btn-label { background: #f0f0f0; color: #ccc; cursor: not-allowed; transform: none; }
+    input[type="range"] { width: 100%; accent-color: var(--main); margin-top: 5px; }
+    input[type="number"] { width: 60px; padding: 5px; border-radius: 8px; border: 2px solid #ddd; text-align: center; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>わくわく電気回路シミュレーター⚡️</h1>
+  <button class="settings-btn" id="openSettings"><span>⚙️ 設定</span></button>
+</header>
+
+<div class="container">
+  <main>
+    <div class="circuit-area" id="circuitArea">
+      <svg id="svg" viewBox="0 0 600 500"></svg>
+      
+      <!-- 抵抗設定ポップアップ -->
+      <div id="resPopup" class="res-popup">
+        <button class="popup-close" onclick="closePopup()">×</button>
+        <div style="text-align:center; font-weight:bold; font-size:16px; color:var(--main); margin-bottom:10px;" id="popupTitle">抵抗 R1</div>
+        
+        <div class="popup-row">
+          <!-- 直接入力可能なinputに変更 -->
+          <div style="display:flex; align-items:center;">
+            <input type="number" class="popup-input-val" id="popupValInput" min="0" step="0.1">
+            <span class="popup-unit">Ω</span>
+          </div>
+          <div style="font-size:12px; color:#666; background:#eee; padding:2px 8px; border-radius:10px;" id="popupStatusText">通常</div>
+        </div>
+        
+        <input type="range" id="popupRange" min="1" max="100" step="1">
+        
+        <div class="popup-btns">
+          <button class="popup-btn active" id="btnNormal" onclick="setResState('normal')">通常</button>
+          <button class="popup-btn short" id="btnShort" onclick="setResState('short')">短絡</button>
+          <button class="popup-btn open" id="btnOpen" onclick="setResState('open')">断線</button>
+        </div>
+        
+        <div style="margin-top:15px; padding-top:10px; border-top:1px dashed #eee; font-size:13px; line-height:1.8;">
+          <div style="display:flex; justify-content:space-between;"><span>電圧:</span><span id="popV" style="font-weight:bold;">-- V</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>電流:</span><span id="popI" style="font-weight:bold; color:#e67e22;">-- A</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>電力:</span><span id="popP" style="font-weight:bold; color:#e74c3c;">-- W</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-area">
+      <div class="blackboard">
+        <div style="text-align:center; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.3); padding-bottom:5px;">📊 全体のまとめ</div>
+        <div class="bb-row"><span>合成抵抗 (Req)</span><span class="bb-val" id="resTotal">-- Ω</span></div>
+        <div class="bb-row"><span>回路の電流 (I)</span><span class="bb-val" id="curTotal">-- A</span></div>
+        <div class="bb-row"><span>全体の電力 (P)</span><span class="bb-val" id="powTotal">-- W</span></div>
+        <div class="formula-area">
+          <div style="color:var(--yellow); font-weight:bold; margin-bottom:10px;">🧮 けいさんメモ（抵抗タップで値を変えられるよ！）</div>
+          <div id="formulaDisplay"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 設定モーダル -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button id="closeSettings" style="position:absolute; top:15px; right:15px; border:none; background:#eee; border-radius:50%; width:30px; height:30px; cursor:pointer;">×</button>
+    <h2 style="margin-top:0; color:var(--accent-dark); border-bottom:2px dashed #ddd; padding-bottom:10px;">🛠️ かいろの設定</h2>
+    <div class="control-group">
+      <label>① つなぎかた</label>
+      <div class="btn-group">
+        <label><input type="radio" name="topo" value="series" class="btn-radio" checked><span class="btn-label">直列 (一列)</span></label>
+        <label><input type="radio" name="topo" value="parallel" class="btn-radio"><span class="btn-label">並列 (分岐)</span></label>
+        <label><input type="radio" name="topo" value="mix" class="btn-radio"><span class="btn-label">混在① (直＋並)</span></label>
+        <label><input type="radio" name="topo" value="mix3" class="btn-radio"><span class="btn-label">混在② (並＋並)</span></label>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>② 使う抵抗の数</label>
+      <div class="btn-group">
+        <label><input type="radio" name="count" value="1" class="btn-radio"><span class="btn-label">1個</span></label>
+        <label><input type="radio" name="count" value="2" class="btn-radio"><span class="btn-label">2個</span></label>
+        <label><input type="radio" name="count" value="3" class="btn-radio"><span class="btn-label">3個</span></label>
+        <label><input type="radio" name="count" value="4" class="btn-radio" checked><span class="btn-label">4個</span></label>
+      </div>
+      <div style="font-size:12px; color:var(--main); margin-top:5px;" id="countMsg"></div>
+    </div>
+    <div class="control-group">
+      <label>③ 電源電圧 (V): <span id="vDisplay" style="color:var(--accent); font-weight:bold; font-size:18px;">10.0</span> V</label>
+      <input type="range" id="vInput" min="0" max="100" step="0.5" value="10">
+    </div>
+    <hr style="border:none; border-top:2px dashed #eee; margin:20px 0;">
+    <label>④ 抵抗の設定 (0Ω=ショート, ∞=断線)</label>
+    <div id="resList"></div>
+    <div style="text-align:center; margin-top:20px;">
+      <button id="closeSettingsBtn" style="background:var(--accent); color:white; border:none; padding:10px 30px; border-radius:30px; font-weight:bold; cursor:pointer;">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const NS = "http://www.w3.org/2000/svg";
+
+const state = {
+  topo: 'series', count: 4, V: 10,
+  R: [{val:10, st:'normal'}, {val:20, st:'normal'}, {val:30, st:'normal'}, {val:40, st:'normal'}],
+  editingResId: null
+};
+const COLORS = [
+  {c:'#ff6b6b', bg:'#fff0f0'}, {c:'#4facfe', bg:'#f0f8ff'}, 
+  {c:'#fa709a', bg:'#fff0f5'}, {c:'#58b48c', bg:'#f0fff0'}
+];
+
+const f = (n) => (Math.abs(n)<0.001 && n!==0) ? "0" : (Number.isInteger(n)?n:n.toFixed(2));
+const fR = (r) => (r===Infinity) ? "∞" : (r===0 ? "0" : f(r));
+const htmlFrac = (n, d) => `<span class="frac"><span class="frac-num">${n}</span><span class="frac-den">${d}</span></span>`;
+
+// 計算ロジック
+function calculate() {
+  const { V, count, topo, R } = state;
+  let activeRs = [];
+  for(let i=0; i<count; i++) {
+    const st = R[i].st;
+    const rVal = (st==='short') ? 0 : (st==='open' ? Infinity : R[i].val);
+    activeRs.push({ id:i+1, r:rVal, r_raw:R[i].val, st, label:`R${i+1}`, ...COLORS[i] });
+  }
+
+  let Req = 0, Itotal = 0, results = [], formulaHTML = "";
+  const label = (r) => r.st==='open'?"∞":(r.st==='short'?"0":r.r_raw.toFixed(2));
+
+  if (topo === 'series') {
+    const rSum = activeRs.reduce((a,b)=>a+(b.r===Infinity?0:b.r), 0);
+    Req = activeRs.some(r=>r.r===Infinity) ? Infinity : rSum;
+    const rParts = activeRs.map(r=>label(r)).join(" + ");
+    formulaHTML = `<div class="formula-block"><div class="formula-title">合成抵抗（直列）</div><div class="math-row">R = ${rParts} = <span style="color:var(--yellow);">${fR(Req)} Ω</span></div></div>`;
+    Itotal = (Req===0)?Infinity : (Req===Infinity?0:V/Req);
+    activeRs.forEach(r => results.push({...r, v:r.r===Infinity?V:(Itotal===Infinity?NaN:Itotal*r.r)||0, i:Itotal}));
+
+  } else if (topo === 'parallel') {
+    const hasShort = activeRs.some(r=>r.r===0);
+    if(hasShort) {
+      Req = 0; Itotal = Infinity;
+      formulaHTML = `<div class="formula-block" style="color:#ff6b6b;">⚠️ ショート発生！R = 0Ω</div>`;
+      activeRs.forEach(r => results.push({...r, v:0, i:(r.r===0?Infinity:0)}));
+    } else {
+      let invSum = 0, invParts = [];
+      activeRs.forEach(r => {
+        if(r.r!==Infinity) { invSum += 1/r.r; invParts.push(htmlFrac(1, r.r_raw.toFixed(2))); }
+        else invParts.push(htmlFrac(1, "∞"));
+      });
+      Req = (invSum===0) ? Infinity : 1/invSum;
+      formulaHTML = `<div class="formula-block"><div class="formula-title">合成抵抗（並列）</div><div class="math-row">${htmlFrac(1,"R")} = ${invParts.join(" + ")} = ${f(invSum)}</div><div class="math-row">R = ${htmlFrac(1, f(invSum))} = <span style="color:var(--yellow);">${fR(Req)} Ω</span></div></div>`;
+      Itotal = (Req===Infinity)?0 : V/Req;
+      activeRs.forEach(r => results.push({...r, v:V, i:(r.r===Infinity?0:V/r.r)}));
+    }
+
+  } else if (topo === 'mix') {
+    const r1 = activeRs[0], pars = activeRs.slice(1);
+    let Rp = 0, invSum = 0;
+    if(pars.some(p=>p.r===0)) Rp=0;
+    else { pars.forEach(p=>{ if(p.r!==Infinity) invSum+=1/p.r; }); Rp = (invSum===0)?Infinity:1/invSum; }
+    Req = (r1.r===Infinity || Rp===Infinity) ? Infinity : r1.r + Rp;
+    const pParts = pars.map(p=>htmlFrac(1, label(p))).join(" + ");
+    formulaHTML = `<div class="formula-block"><div class="formula-title">並列部 Rp</div><div class="math-row">${htmlFrac(1,"Rp")} = ${pParts} → Rp=${fR(Rp)}Ω</div></div>`;
+    formulaHTML += `<div class="formula-block"><div class="formula-title">全体（直列）</div><div class="math-row">R = ${label(r1)} + ${fR(Rp)} = <span style="color:var(--yellow);">${fR(Req)} Ω</span></div></div>`;
+    Itotal = (Req===0)?Infinity : (Req===Infinity?0:V/Req);
+    const v1 = (Itotal===Infinity)?NaN : Itotal*r1.r;
+    results.push({...r1, v:v1||0, i:Itotal});
+    const vp = (Itotal===Infinity)?0 : V-(v1||0);
+    pars.forEach(p => results.push({...p, v:vp||0, i:(p.r===0 && Itotal===Infinity && r1.r===0)?Infinity:(p.r===0?Itotal:vp/p.r)}));
+
+  } else if (topo === 'mix3') {
+    const grp1 = [activeRs[0], activeRs[1]], grp2 = [activeRs[2], activeRs[3]];
+    const calcP = (g) => { if(g.some(r=>r.r===0)) return 0; const inv = g.reduce((s,r)=>s+(r.r===Infinity?0:1/r.r),0); return (inv===0)?Infinity:1/inv; };
+    const rp1 = calcP(grp1), rp2 = calcP(grp2);
+    Req = (rp1===Infinity||rp2===Infinity)?Infinity:rp1+rp2;
+    formulaHTML = `<div class="formula-block"><div class="formula-title">部分計算</div><div class="math-row">左=${fR(rp1)}Ω, 右=${fR(rp2)}Ω</div><div class="math-row">全体=${fR(Req)}Ω</div></div>`;
+    Itotal = (Req===0)?Infinity : (Req===Infinity?0:V/Req);
+    const vp1 = (Itotal===Infinity)?NaN:Itotal*rp1, vp2 = (Itotal===Infinity)?NaN:Itotal*rp2;
+    [...grp1, ...grp2].forEach((r, i) => results.push({...r, v:(i<2?vp1:vp2)||0, i:(r.r===0 && Itotal===Infinity)?Infinity:((i<2?vp1:vp2)/r.r)}));
+  }
+  return { summary: {Req, Itotal, V}, items: results, formulaHTML };
+}
+
+// 描画ロジック
+function drawCircuit(items) {
+  const svg = $('#svg');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const bg = document.createElementNS(NS, "rect");
+  bg.setAttribute("width","100%"); bg.setAttribute("height","100%"); bg.setAttribute("fill","transparent");
+  bg.onclick = () => { closePopup(); };
+  svg.appendChild(bg);
+
+  const { summary } = calculate();
+  if (summary.Itotal === 0 || isNaN(summary.Itotal)) svg.style.setProperty('--anim-state', 'paused');
+  else svg.style.setProperty('--anim-state', 'running');
+
+  const mainY = 180, retY = 380;
+  const battX = 60, leftX = 140, rightX = 540;
+  const battCenterY = 280;
+
+  drawBattery(svg, battX, battCenterY, state.V);
+  drawWire(svg, `M ${battX} ${battCenterY-30} L ${battX} ${mainY} L ${leftX} ${mainY}`);
+  drawWire(svg, `M ${rightX} ${mainY} L ${rightX} ${retY} L ${battX} ${retY} L ${battX} ${battCenterY+30}`);
+
+  const putRes = (x, y, item) => drawResistor(svg, x, y, item);
+  const topo = state.topo;
+
+  if (topo === 'series') {
+    const w = (rightX - leftX) / items.length;
+    let currX = leftX;
+    items.forEach((item) => {
+      const nx = currX + w;
+      const rx = (currX + nx)/2;
+      drawWire(svg, `M ${currX} ${mainY} L ${rx-35} ${mainY}`);
+      putRes(rx, mainY, item);
+      currX = rx+35;
+    });
+    drawWire(svg, `M ${currX} ${mainY} L ${rightX} ${mainY}`);
+
+  } else if (topo === 'parallel') {
+    const count = items.length;
+    const gap = 80;
+    const startY = mainY - ((count-1)*gap)/2;
+    const splitX = leftX + 40, joinX = rightX - 40;
+    
+    drawWire(svg, `M ${leftX} ${mainY} L ${splitX} ${mainY}`);
+    const topY = startY, botY = startY + (count-1)*gap;
+    drawWire(svg, `M ${splitX} ${topY} L ${splitX} ${botY}`);
+    drawWire(svg, `M ${joinX} ${topY} L ${joinX} ${botY}`);
+    
+    items.forEach((item, i) => {
+      const y = startY + i*gap;
+      const rx = (splitX + joinX)/2;
+      drawWire(svg, `M ${splitX} ${y} L ${rx-35} ${y}`);
+      putRes(rx, y, item);
+      drawWire(svg, `M ${rx+35} ${y} L ${joinX} ${y}`);
+      drawDot(svg, splitX, y); drawDot(svg, joinX, y);
+    });
+    drawWire(svg, `M ${joinX} ${mainY} L ${rightX} ${mainY}`);
+
+  } else if (topo === 'mix') {
+    const r1X = leftX + 60, splitX = r1X + 60, joinX = rightX - 40;
+    drawWire(svg, `M ${leftX} ${mainY} L ${r1X-35} ${mainY}`);
+    putRes(r1X, mainY, items[0]);
+    drawWire(svg, `M ${r1X+35} ${mainY} L ${splitX} ${mainY}`);
+    
+    const pars = items.slice(1);
+    const gap = 80;
+    const startY = mainY - ((pars.length-1)*gap)/2;
+    const topY = startY, botY = startY + (pars.length-1)*gap;
+    
+    drawWire(svg, `M ${splitX} ${topY} L ${splitX} ${botY}`);
+    drawWire(svg, `M ${joinX} ${topY} L ${joinX} ${botY}`);
+    
+    pars.forEach((item, i) => {
+      const y = startY + i*gap;
+      const rx = (splitX + joinX)/2;
+      drawWire(svg, `M ${splitX} ${y} L ${rx-35} ${y}`);
+      putRes(rx, y, item);
+      drawWire(svg, `M ${rx+35} ${y} L ${joinX} ${y}`);
+      drawDot(svg, splitX, y); drawDot(svg, joinX, y);
+    });
+    drawWire(svg, `M ${joinX} ${mainY} L ${rightX} ${mainY}`);
+
+  } else if (topo === 'mix3') {
+    const midX = (leftX + rightX) / 2;
+    const gap = 80;
+    const yUp = mainY - gap/2, yDown = mainY + gap/2;
+    const sp1 = leftX + 40, jn1 = midX - 40;
+    drawWire(svg, `M ${leftX} ${mainY} L ${sp1} ${mainY}`); 
+    drawWire(svg, `M ${sp1} ${yUp} L ${sp1} ${yDown}`); drawWire(svg, `M ${jn1} ${yUp} L ${jn1} ${yDown}`); 
+    
+    [0, 1].forEach((idx, i) => {
+      if(!items[idx]) return;
+      const y = (i===0)?yUp:yDown;
+      const rx = (sp1+jn1)/2;
+      drawWire(svg, `M ${sp1} ${y} L ${rx-35} ${y}`);
+      putRes(rx, y, items[idx]);
+      drawWire(svg, `M ${rx+35} ${y} L ${jn1} ${y}`);
+      drawDot(svg, sp1, y); drawDot(svg, jn1, y);
+    });
+    
+    const sp2 = midX + 40, jn2 = rightX - 40;
+    drawWire(svg, `M ${jn1} ${mainY} L ${sp2} ${mainY}`);
+    drawWire(svg, `M ${sp2} ${yUp} L ${sp2} ${yDown}`); drawWire(svg, `M ${jn2} ${yUp} L ${jn2} ${yDown}`);
+    
+    [2, 3].forEach((idx, i) => {
+      if(!items[idx]) return;
+      const y = (i===0)?yUp:yDown;
+      const rx = (sp2+jn2)/2;
+      drawWire(svg, `M ${sp2} ${y} L ${rx-35} ${y}`);
+      putRes(rx, y, items[idx]);
+      drawWire(svg, `M ${rx+35} ${y} L ${jn2} ${y}`);
+      drawDot(svg, sp2, y); drawDot(svg, jn2, y);
+    });
+    drawWire(svg, `M ${jn2} ${mainY} L ${rightX} ${mainY}`);
+  }
+}
+
+// ポップアップ制御
+function openPopup(item) {
+  state.editingResId = item.id;
+  $('#resPopup').classList.add('active');
+  $('#popupTitle').textContent = item.label;
+  $('#popupTitle').style.color = item.c;
+  
+  const statusText = item.st==='normal'?'通常':(item.st==='short'?'短絡 (0Ω)':'断線 (∞)');
+  $('#popupStatusText').textContent = statusText;
+  
+  // 直接入力
+  const valInput = $('#popupValInput');
+  valInput.value = item.r_raw;
+  valInput.oninput = (e) => {
+    const v = Number(e.target.value);
+    state.R[item.id-1].val = v;
+    $('#popupRange').value = Math.min(100, v);
+    update();
+  };
+
+  const rng = $('#popupRange');
+  rng.value = item.r_raw;
+  rng.oninput = (e) => {
+    const v = Number(e.target.value);
+    state.R[item.id-1].val = v;
+    valInput.value = v;
+    update();
+  };
+
+  ['Normal','Short','Open'].forEach(type => {
+    const btn = $(`#btn${type}`);
+    const key = type.toLowerCase();
+    if(key === item.st) btn.classList.add('active'); else btn.classList.remove('active');
+  });
+  updatePopupValues(item);
+}
+function updatePopupValues(item) {
+  if(!item) return;
+  $('#popV').textContent = isNaN(item.v)?"-":item.v.toFixed(2)+" V";
+  $('#popI').textContent = isNaN(item.i)?"-":(item.i===Infinity?"∞":item.i.toFixed(2))+" A";
+  $('#popP').textContent = (isNaN(item.v)||item.i===Infinity)?"-":(item.v*item.i).toFixed(1)+" W";
+}
+function closePopup() { $('#resPopup').classList.remove('active'); state.editingResId = null; }
+function setResState(st) {
+  if(state.editingResId === null) return;
+  state.R[state.editingResId-1].st = st;
+  const item = calculate().items.find(r => r.id === state.editingResId);
+  if(item) {
+     $('#popupStatusText').textContent = st==='normal'?'通常':(st==='short'?'短絡 (0Ω)':'断線 (∞)');
+     ['Normal','Short','Open'].forEach(type => {
+        const btn = $(`#btn${type}`);
+        if(type.toLowerCase() === st) btn.classList.add('active'); else btn.classList.remove('active');
+      });
+  }
+  update();
+}
+
+// SVGヘルパー
+function drawWire(svg, d) {
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", d); p.setAttribute("class", "wire-path"); svg.appendChild(p);
+  const f = document.createElementNS(NS, "path");
+  f.setAttribute("d", d); f.setAttribute("class", "wire-flow"); svg.appendChild(f);
+}
+function drawDot(svg, x, y) {
+  const c = document.createElementNS(NS, "circle");
+  c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", 5); c.setAttribute("fill", "#555"); svg.appendChild(c);
+}
+function drawBattery(svg, x, y, val) {
+  const g = document.createElementNS(NS, "g");
+  const b = document.createElementNS(NS, "rect");
+  b.setAttribute("x",x-20); b.setAttribute("y",y-30); b.setAttribute("width",40); b.setAttribute("height",60);
+  b.setAttribute("rx",5); b.setAttribute("fill","#fff"); b.setAttribute("stroke","#555"); b.setAttribute("stroke-width","3"); g.appendChild(b);
+  const cap = document.createElementNS(NS, "rect");
+  cap.setAttribute("x",x-8); cap.setAttribute("y",y-36); cap.setAttribute("width",16); cap.setAttribute("height",6); cap.setAttribute("fill","#555"); g.appendChild(cap);
+  const band = document.createElementNS(NS, "rect");
+  band.setAttribute("x",x-20); band.setAttribute("y",y-10); band.setAttribute("width",40); band.setAttribute("height",30);
+  band.setAttribute("fill","var(--yellow)"); band.setAttribute("opacity",".5"); g.appendChild(band);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("x",x+25); t.setAttribute("y",y+5); t.setAttribute("text-anchor","start");
+  t.setAttribute("font-size","16px"); t.setAttribute("font-weight","bold"); t.textContent = Number(val).toFixed(1)+"V"; g.appendChild(t);
+  svg.appendChild(g);
+}
+function drawResistor(svg, x, y, item) {
+  const g = document.createElementNS(NS, "g");
+  g.setAttribute("class", `resistor-group ${item.st==='short'?'res-short':''} ${item.st==='open'?'res-open':''}`);
+  g.onclick = (e) => { e.stopPropagation(); openPopup(item); };
+  
+  let boxH = 34;
+  if(item.st === 'normal') boxH = Math.max(14, 34 - (item.r_raw/100)*15);
+
+  let glowSize = 0;
+  const power = item.i * item.v;
+  if(!isNaN(power) && power > 0 && item.i !== Infinity) glowSize = Math.min(40, Math.sqrt(power)*3);
+  if(item.st === 'short') glowSize = 50;
+
+  if(glowSize > 0) {
+    const gl = document.createElementNS(NS, "circle");
+    gl.setAttribute("cx", x); gl.setAttribute("cy", y-25); gl.setAttribute("r", 15 + glowSize);
+    gl.setAttribute("fill", item.st==='short'?"#ff0000":"var(--yellow)"); 
+    gl.setAttribute("opacity", item.st==='short'?"0.6":"0.5");
+    gl.setAttribute("class", "bulb-glow");
+    g.appendChild(gl);
+  }
+
+  if(item.st==='short'){
+    const l=document.createElementNS(NS,"line");
+    l.setAttribute("x1",x-35); l.setAttribute("y1",y); l.setAttribute("x2",x+35); l.setAttribute("y2",y);
+    l.setAttribute("stroke","#e74c3c"); l.setAttribute("stroke-width","4"); g.appendChild(l);
+  }
+  const b = document.createElementNS(NS, "rect");
+  b.setAttribute("x",x-35); b.setAttribute("y",y-boxH/2); b.setAttribute("width",70); b.setAttribute("height",boxH);
+  b.setAttribute("class","resistor-box"); b.setAttribute("stroke",item.c); b.setAttribute("fill",item.bg); g.appendChild(b);
+  
+  if(item.st!=='short'){
+    const p=document.createElementNS(NS,"path");
+    p.setAttribute("d",`M ${x-20} ${y} L ${x-15} ${y-8} L ${x-5} ${y+8} L ${x+5} ${y-8} L ${x+15} ${y+8} L ${x+20} ${y}`);
+    p.setAttribute("class","resistor-mark"); p.setAttribute("stroke",item.c); g.appendChild(p);
+  }
+  
+  const by = y - 25;
+  const bulb = document.createElementNS(NS, "path");
+  bulb.setAttribute("d", `M ${x-6} ${by} Q ${x-8} ${by-12} ${x} ${by-12} Q ${x+8} ${by-12} ${x+6} ${by} Z`);
+  bulb.setAttribute("fill", glowSize>0 ? "#ffeb3b" : "#ddd");
+  bulb.setAttribute("stroke", "#888"); bulb.setAttribute("stroke-width", "1");
+  g.appendChild(bulb);
+
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("x",x); t.setAttribute("y",y-42); t.setAttribute("text-anchor","middle");
+  t.setAttribute("font-size","12px"); t.setAttribute("fill",item.c); t.textContent=item.label; g.appendChild(t);
+  const t2=document.createElementNS(NS,"text");
+  t2.setAttribute("x",x); t2.setAttribute("y",y+30); t2.setAttribute("text-anchor","middle");
+  t2.setAttribute("font-size","11px"); t2.textContent=item.st==='short'?"SHORT":(item.st==='open'?"OPEN":item.r_raw.toFixed(2)+"Ω"); g.appendChild(t2);
+  svg.appendChild(g);
+}
+
+// 起動
+function initResCards() {
+  const container = $('#resList');
+  container.innerHTML = '';
+  for(let i=0; i<4; i++) {
+    const div = document.createElement('div');
+    div.className = 'res-card'; div.id = `cardR${i+1}`;
+    div.innerHTML = `
+      <div class="res-card-header">
+        <span style="font-weight:bold; color:${COLORS[i].c}">R${i+1}</span>
+        <select class="state-select" id="stR${i+1}"><option value="normal">通常</option><option value="short">ショート(0Ω)</option><option value="open">断線(∞)</option></select>
+        <input type="number" id="valR${i+1}" value="${state.R[i].val}" min="1" max="1000"> Ω
+      </div>
+      <input type="range" id="rangeR${i+1}" min="1" max="100" value="${state.R[i].val}">
+    `;
+    container.appendChild(div);
+    div.querySelector(`#valR${i+1}`).oninput = (e) => { state.R[i].val = Number(e.target.value); div.querySelector(`#rangeR${i+1}`).value = state.R[i].val; update(); };
+    div.querySelector(`#rangeR${i+1}`).oninput = (e) => { state.R[i].val = Number(e.target.value); div.querySelector(`#valR${i+1}`).value = state.R[i].val; update(); };
+    div.querySelector(`#stR${i+1}`).onchange = (e) => { state.R[i].st = e.target.value; update(); };
+  }
+}
+function updateUI() {
+  const t = state.topo;
+  const radios = $$('input[name="count"]');
+  const msg = $('#countMsg');
+  let min=1, force=null;
+  if(t==='parallel') { min=2; msg.textContent="※並列は2個以上で！"; }
+  else if(t==='mix') { min=3; msg.textContent="※混在①は3個以上で！"; }
+  else if(t==='mix3') { min=4; force=4; msg.textContent="※混在②は4個で！"; }
+  else msg.textContent="";
+  radios.forEach(r => {
+    const v = Number(r.value);
+    r.disabled = (v < min) || (force && v !== force);
+  });
+  if(force && state.count !== force) state.count = force;
+  else if(state.count < min) state.count = min;
+  radios.forEach(r => r.checked = (Number(r.value) === state.count));
+  for(let i=1; i<=4; i++) $(`#cardR${i}`).classList.toggle('inactive', i > state.count);
+}
+function bindEvents() {
+  $('#openSettings').onclick = () => $('#modalOverlay').classList.add('active');
+  $('#closeSettings').onclick = () => $('#modalOverlay').classList.remove('active');
+  $('#closeSettingsBtn').onclick = () => $('#modalOverlay').classList.remove('active');
+  $('#vInput').oninput = (e) => { state.V = Number(e.target.value); $('#vDisplay').textContent = state.V.toFixed(1); update(); };
+  $$('input[name="topo"]').forEach(el => el.onchange = (e) => { state.topo = e.target.value; updateUI(); update(); });
+  $$('input[name="count"]').forEach(el => el.onchange = (e) => { state.count = Number(e.target.value); updateUI(); state.selectedResId=null; closePopup(); update(); });
+}
+
+function update() {
+  const results = calculate();
+  const { Req, Itotal, V } = results.summary;
+  $('#resTotal').textContent = fR(Req) + " Ω";
+  $('#curTotal').textContent = fR(Itotal) + " A";
+  $('#powTotal').textContent = (Itotal===Infinity?"∞":fR(V*Itotal)) + " W";
+  $('#formulaDisplay').innerHTML = results.formulaHTML;
+  drawCircuit(results.items);
+  if(state.editingResId !== null) {
+    const item = results.items.find(r => r.id === state.editingResId);
+    updatePopupValues(item);
+  }
+}
+
+initResCards();
+bindEvents();
+updateUI();
+update();
+</script>
+</body>
+</html>
